@@ -99,9 +99,13 @@ class DatabaseAccessor:
         self._file_path = None
 
     def open_database(self, file_path: str, file_lock=None):
-        """
-        Загружает рабочую копию существующей базы SQLite в память.
-        """
+        """Загружает рабочую копию существующей базы SQLite в память."""
+        with self.opening_database(file_path, file_lock=file_lock):
+            pass
+
+    @contextmanager
+    def opening_database(self, file_path: str, file_lock=None):
+        """Даёт проверить данные до замены текущего соединения."""
         source_path = Path(file_path).resolve()
         if not source_path.is_file():
             raise FileNotFoundError(
@@ -116,17 +120,10 @@ class DatabaseAccessor:
             with closing(sqlite3.connect(source_uri, uri=True)) as source:
                 self._backup(source, new_connection)
             self._validate_database(new_connection)
-        except Exception:
-            new_connection.close()
-            raise
-
-        # Новая база проверена. Теперь можно заменить соединение.
-        old_connection = self.connection
-
-        try:
-            if old_connection is not None:
-                old_connection.close()
-        except Exception:
+            yield self._read_data(new_connection), self._read_comments(new_connection)
+            if self.connection is not None:
+                self.connection.close()
+        except BaseException:
             new_connection.close()
             raise
 
@@ -142,6 +139,16 @@ class DatabaseAccessor:
                 raise sqlite3.OperationalError("Файл базы данных занят.")
 
         source.backup(target, progress=check_progress)
+
+    def snapshot(self) -> sqlite3.Connection:
+        """Копирует базу для передачи другому потоку."""
+        snapshot = sqlite3.connect(":memory:", check_same_thread=False)
+        try:
+            self._backup(self.connection, snapshot)
+        except BaseException:
+            snapshot.close()
+            raise
+        return snapshot
 
     @contextmanager
     def stage_measurements(self, journal):
@@ -277,7 +284,11 @@ class DatabaseAccessor:
         if self.connection is None:
             raise RuntimeError("Нет открытой базы данных")
 
-        cursor = self.connection.execute("""
+        return self._read_data(self.connection)
+
+    @staticmethod
+    def _read_data(connection) -> ExpData:
+        result = connection.execute("""
             SELECT
                 exp_id,
                 product_name,
@@ -286,20 +297,14 @@ class DatabaseAccessor:
                 description
             FROM exp
             WHERE id = 1
-        """)
-
-        result = cursor.fetchone()
+        """).fetchone()
 
         if result is None:
             raise RuntimeError("Данные испытания не найдены")
 
-        return ExpData(
-            exp_id=result[0],
-            product_name=result[1],
-            executor_name=result[2],
-            exp_date=result[3],
-            description=result[4]
-        )
+        if any(value is not None and not isinstance(value, str) for value in result):
+            raise ValueError("В записи испытания есть поле с неверным типом данных.")
+        return ExpData(*("" if value is None else value for value in result))
 
     def set_data(self, exp_data: ExpData):
         """
@@ -361,7 +366,11 @@ class DatabaseAccessor:
         if self.connection is None:
             raise RuntimeError("Нет открытой базы данных")
 
-        cursor = self.connection.execute("""
+        return self._read_comments(self.connection)
+
+    @staticmethod
+    def _read_comments(connection):
+        cursor = connection.execute("""
             SELECT id, created_at, last_edited, text
             FROM comments
             -- Даты хранятся как ДД.ММ.ГГГГ ЧЧ:ММ:СС.
@@ -370,7 +379,14 @@ class DatabaseAccessor:
                      substr(created_at, 1, 2),
                      substr(created_at, 12), id
         """)
-        return cursor.fetchall()
+        comments = []
+        for comment_id, *fields in cursor:
+            if not isinstance(comment_id, int) or any(
+                value is not None and not isinstance(value, str) for value in fields
+            ):
+                raise ValueError("В комментариях есть поле с неверным типом данных.")
+            comments.append((comment_id, *("" if value is None else value for value in fields)))
+        return comments
 
     def insert_comment(self, text: str):
         if self.connection is None:

@@ -123,8 +123,12 @@ class MeasurementJournal:
             return self._read(connection)
 
     def rows(self, connection, pending=None) -> list[MeasurementRow]:
-        rows = {row.id: row for row in self._read(connection)}
-        for row in self.pending_rows() if pending is None else pending:
+        return self.merge_rows(connection, self.pending_rows() if pending is None else pending)
+
+    @staticmethod
+    def merge_rows(connection, pending) -> list[MeasurementRow]:
+        rows = {row.id: row for row in MeasurementJournal._read(connection)}
+        for row in pending:
             if row.deleted:
                 rows.pop(row.id, None)
             else:

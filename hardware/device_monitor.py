@@ -1,6 +1,8 @@
 
 from threading import Event, get_ident
+from dataclasses import dataclass
 from datetime import datetime
+from time import monotonic
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -15,12 +17,13 @@ class DeviceMonitor(QThread):
     error_occurred = pyqtSignal(str)
     manual_reconnect_changed = pyqtSignal(bool)
     measurement_read = pyqtSignal(object, str, object)
+    recording_finished = pyqtSignal(object)
 
     def __init__(
         self,
         device_module,
         found_device: dict,
-        interval: float = 1.0,
+        interval: float = 0.1,
         max_failures: int = 3,
         parent=None,
     ):
@@ -45,6 +48,7 @@ class DeviceMonitor(QThread):
         self._start_reconnect_event = Event()
         self._stop_reconnect_event = Event()
         self.recording_session = None
+        self._finish_recording = Event()
 
         self._connection = None
         self._current_state = None
@@ -118,15 +122,10 @@ class DeviceMonitor(QThread):
 
     def _wait(self) -> None:
         """Ожидание следующего шага с возможностью остановки."""
-        print(
-            f"[DeviceMonitor] Ожидание {self.interval} с",
-            flush=True,
-        )
         self._stop_event.wait(self.interval)
-        print(
-            "[DeviceMonitor] Ожидание завершено",
-            flush=True,
-        )
+
+    def finish_recording(self) -> None:
+        self._finish_recording.set()
 
     def run(self) -> None:
         print(
@@ -177,8 +176,32 @@ class DeviceMonitor(QThread):
                 self._set_state(DeviceState.OFFLINE)
 
             iteration = 0
+            next_poll = None
 
             while not self._stop_event.is_set():
+                session = self.recording_session
+                if session is not None:
+                    if self._finish_recording.is_set():
+                        self.recording_session = None
+                        self._finish_recording.clear()
+                        self.recording_finished.emit(session)
+                        next_poll = None
+                        continue
+
+                    started = monotonic()
+                    if next_poll is None:
+                        next_poll = started
+                    if self._poll_measurements(session):
+                        ever_online = True
+                    failures = 0
+                    # Отсчитываем период от расписания, чтобы задержки таймера не накапливались.
+                    next_poll += self.interval
+                    completed = monotonic()
+                    if next_poll < completed:
+                        next_poll = max(completed, started + self.interval)
+                    self._stop_event.wait(next_poll - completed)
+                    continue
+
                 iteration += 1
 
                 print(
@@ -188,14 +211,6 @@ class DeviceMonitor(QThread):
                     f"failures={failures}",
                     flush=True,
                 )
-
-                session = self.recording_session
-                if session is not None:
-                    if self._poll_measurements(session):
-                        ever_online = True
-                    failures = 0
-                    self._wait()
-                    continue
 
                 # Команда пользователя на запуск переподключения.
                 if self._start_reconnect_event.is_set():
@@ -427,6 +442,8 @@ class DeviceMonitor(QThread):
             self._stop_event.clear()
             self._start_reconnect_event.clear()
             self._stop_reconnect_event.clear()
+            self._finish_recording.clear()
+            self.recording_session = None
             self._current_state = None
             self._manual_reconnect_active = False
 
@@ -492,3 +509,17 @@ class DeviceMonitor(QThread):
         self._set_state(DeviceState.ONLINE if values is not None else DeviceState.OFFLINE)
         self.measurement_read.emit(session, timestamp, values)
         return values is not None
+
+
+@dataclass
+class MonitoredDevice:
+    monitor: DeviceMonitor
+    key: str
+    state: DeviceState = DeviceState.FOUND
+    manual_reconnect: bool = False
+    link_lost: bool = False
+    elapsed: float = 0.0
+
+    @property
+    def display_name(self) -> str:
+        return self.monitor.found_device.get("model") or self.monitor.device_module.DISPLAY_NAME

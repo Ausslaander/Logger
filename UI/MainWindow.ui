@@ -231,58 +231,111 @@
      <attribute name="title">
       <string>Измерения</string>
      </attribute>
-     <widget class="QComboBox" name="Device1ComboBox">
-      <property name="geometry">
-       <rect>
-        <x>20</x>
-        <y>20</y>
-        <width>911</width>
-        <height>31</height>
-       </rect>
-      </property>
-     </widget>
-     <widget class="QPushButton" name="Device1SearchButton">
-      <property name="geometry">
-       <rect>
-        <x>20</x>
-        <y>60</y>
-        <width>171</width>
-        <height>31</height>
-       </rect>
-      </property>
-      <property name="text">
-       <string>Поиск</string>
-      </property>
-     </widget>
-     <widget class="QPushButton" name="Device1WindowButton">
-      <property name="geometry">
-       <rect>
-        <x>20</x>
-        <y>100</y>
-        <width>171</width>
-        <height>31</height>
-       </rect>
-      </property>
-      <property name="text">
-       <string>Окно измерений</string>
-      </property>
-     </widget>
-     <widget class="QLineEdit" name="Device1SearchStatusLine">
-      <property name="enabled">
-       <bool>true</bool>
-      </property>
-      <property name="geometry">
-       <rect>
-        <x>210</x>
-        <y>60</y>
-        <width>721</width>
-        <height>31</height>
-       </rect>
-      </property>
-      <property name="readOnly">
-       <bool>true</bool>
-      </property>
-     </widget>
+     <layout class="QVBoxLayout" name="MeasurementsTabLayout">
+      <item>
+       <widget class="QLabel" name="ConnectedDevicesLabel">
+        <property name="text">
+         <string>Подключённые приборы</string>
+        </property>
+        <property name="buddy">
+         <cstring>ConnectedDevicesList</cstring>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QListWidget" name="ConnectedDevicesList">
+        <property name="selectionMode">
+         <enum>QAbstractItemView::SingleSelection</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="DeviceSearchStatusLabel">
+        <property name="text">
+         <string/>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="DeviceSearchPanel" native="true">
+        <layout class="QHBoxLayout" name="DeviceSearchLayout" stretch="1,0,0">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QComboBox" name="DeviceComboBox">
+           <property name="accessibleName">
+            <string>Тип прибора</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="DeviceSearchButton">
+           <property name="text">
+            <string>Поиск</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="CancelDeviceSearchButton">
+           <property name="text">
+            <string>Отмена нового подключения</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="ConnectedDeviceActionsLayout">
+        <item>
+         <widget class="QPushButton" name="RemoveDeviceButton">
+          <property name="text">
+           <string>Удалить прибор</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="StartReconnectingButton">
+          <property name="text">
+           <string>Восстановить подключение</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="StopReconnectingButton">
+          <property name="text">
+           <string>Остановить переподключение</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="MeasurementActionsLayout">
+        <item>
+         <widget class="QPushButton" name="AddDeviceButton">
+          <property name="text">
+           <string>Подключить прибор</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="MeasurementsWindowButton">
+          <property name="text">
+           <string>Окно измерений</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
     </widget>
     <widget class="QWidget" name="Tab3">
      <attribute name="title">

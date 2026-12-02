@@ -37,8 +37,17 @@ class FileAccessor:
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         dialog.setNameFilter("SQLite database (*.sqlite)")
         dialog.setDefaultSuffix("sqlite")
-        dialog.selectFile(exp_id.strip() or "Новое испытание")
-        return dialog.selectedFiles()[0] if dialog.exec() else ""
+        default_name = exp_id.strip() or "Новое испытание"
+        if not default_name.lower().endswith(".sqlite"):
+            default_name += ".sqlite"
+        dialog.selectFile(default_name)
+        while dialog.exec():
+            path = Path(dialog.selectedFiles()[0])
+            if path.suffix.lower() == ".sqlite":
+                return str(path)
+            QMessageBox.warning(parent, "Расширение файла испытания", "Укажите имя с расширением .sqlite.")
+            dialog.selectFile(path.with_suffix(".sqlite").name)
+        return ""
 
     def select_save_as_file(
             self,

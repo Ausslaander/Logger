@@ -13,10 +13,12 @@ class MeasurementWriter(QThread):
     write_delayed = pyqtSignal(object, str)
     write_resumed = pyqtSignal(object)
 
-    def __init__(self, experiment_path, parent=None):
+    def __init__(self, experiment_path, parent=None, *, pending_rows=None):
         super().__init__(parent)
         self._journal = MeasurementJournal(experiment_path)
-        self._pending = OrderedDict((row.id, row) for row in self._journal.pending_rows())
+        if pending_rows is None:
+            pending_rows = self._journal.pending_rows()
+        self._pending = OrderedDict((row.id, row) for row in pending_rows)
         self._unwritten = OrderedDict()
         self._condition = Condition()
         self._paused = 0

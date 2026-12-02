@@ -10,9 +10,10 @@ class DeviceSearchWorker(QObject):
     failed = pyqtSignal(str)
     log_message = pyqtSignal(str, object)
 
-    def __init__(self, device_module):
+    def __init__(self, device_module, excluded_ports=()):
         super().__init__()
         self.device_module = device_module
+        self.excluded_ports = excluded_ports
 
     @pyqtSlot()
     def run(self):
@@ -23,6 +24,7 @@ class DeviceSearchWorker(QObject):
                     message, level
                 ),
                 should_stop=self.thread().isInterruptionRequested,
+                excluded_ports=self.excluded_ports,
             )
             self.finished.emit(devices)
 

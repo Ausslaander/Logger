@@ -1,9 +1,15 @@
 from collections import defaultdict
+from contextlib import closing
 import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from PyQt6.QtCore import QThread
+
+from accessors.measurement_journal import MeasurementJournal
 
 
 class ExcelExporter:
@@ -73,37 +79,60 @@ class ExcelExporter:
             for row in rows:
                 sheet.append(row.cells(columns))
 
+        header_font = Font(bold=True, color="FFFFFF")
+        header_fill = PatternFill(fill_type="solid", fgColor="4472C4")
+        header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        body_alignment = Alignment(vertical="top", wrap_text=True)
         for sheet in workbook.worksheets:
+            widths = []
             for cell in sheet[1]:
-                cell.font = Font(bold=True, color="FFFFFF")
-                cell.fill = PatternFill(
-                    fill_type="solid",
-                    fgColor="4472C4",
-                )
-                cell.alignment = Alignment(
-                    horizontal="center",
-                    vertical="center",
-                    wrap_text=True,
-                )
+                if cell.data_type in ("f", "e"):
+                    cell.data_type = "s"
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = header_alignment
+                widths.append(len(str(cell.value or "")))
 
             sheet.freeze_panes = "A2"
 
             for row in sheet.iter_rows(min_row=2):
-                for cell in row:
-                    cell.alignment = Alignment(vertical="top", wrap_text=True)
+                for index, cell in enumerate(row):
+                    if cell.data_type in ("f", "e"):
+                        cell.data_type = "s"
+                    cell.alignment = body_alignment
+                    widths[index] = max(widths[index], len(str(cell.value or "")))
 
-            for column in sheet.columns:
-                column_letter = get_column_letter(column[0].column)
+            for index, width in enumerate(widths, start=1):
+                sheet.column_dimensions[get_column_letter(index)].width = min(max(width + 2, 15), 60)
 
-                max_length = max(
-                    len(str(cell.value or ""))
-                    for cell in column
-                )
+        destination = Path(file_path)
+        temporary_path = None
+        try:
+            with NamedTemporaryFile(dir=destination.parent, suffix=".xlsx", delete=False) as output:
+                temporary_path = Path(output.name)
+                workbook.save(output)
+            temporary_path.replace(destination)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
 
-                sheet.column_dimensions[column_letter].width = min(
-                    max(max_length + 2, 15),
-                    60,
-                )
 
-        # Сохраняем книгу.
-        workbook.save(file_path)
+class ExcelExportThread(QThread):
+    """Формирует книгу из снимка испытания в отдельном потоке."""
+
+    def __init__(self, file_path, exp_data, comments, snapshot, pending_rows, parent=None):
+        super().__init__(parent)
+        self.file_path = file_path
+        self.error = None
+        self._exp_data = exp_data
+        self._comments = comments
+        self._snapshot = snapshot
+        self._pending_rows = pending_rows
+
+    def run(self):
+        try:
+            with closing(self._snapshot) as snapshot:
+                measurements = MeasurementJournal.merge_rows(snapshot, self._pending_rows)
+            ExcelExporter.export(self.file_path, self._exp_data, self._comments, measurements)
+        except Exception as error:
+            self.error = str(error) or type(error).__name__

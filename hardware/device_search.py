@@ -6,7 +6,7 @@ from services.internal_logger import InternalLogger as Logger
 from services.internal_logger import LogLevel
 
 
-def scan_device(device_module, log=None, should_stop=None) -> list[dict]:
+def scan_device(device_module, log=None, should_stop=None, excluded_ports=()) -> list[dict]:
     """
     Ищет прибор заданной модели на доступных последовательных портах.
 
@@ -16,6 +16,7 @@ def scan_device(device_module, log=None, should_stop=None) -> list[dict]:
 
     log — функция вида log(message, level).
     should_stop — проверка запроса на отмену между операциями с портом.
+    excluded_ports — порты уже подключённых приборов.
 
     Возвращает список словарей:
         {"port": str, "slave_id": int, "model": str}
@@ -31,7 +32,8 @@ def scan_device(device_module, log=None, should_stop=None) -> list[dict]:
         )
         return []
 
-    ports = list(list_ports.comports())
+    excluded = {port.casefold() for port in excluded_ports}
+    ports = [port for port in list_ports.comports() if port.device.casefold() not in excluded]
     slave_ids = list(device_module.SLAVE_IDS)
 
     total_ports = len(ports)
